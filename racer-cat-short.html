@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Racer Cat</title>
+<style>
+  body { margin: 0; background: #f3efe8; font-family: Arial, sans-serif; text-align: center; }
+  h1 { margin: 12px 0 4px; }
+  #game { position: relative; width: 360px; margin: 0 auto; }
+  canvas { width: 360px; height: 560px; border-radius: 10px; display: block; }
+  #msg { position: absolute; inset: 0; background: rgba(243,239,232,.85); border-radius: 10px;
+         display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  button { font-size: 18px; padding: 10px 22px; border: 0; border-radius: 8px;
+           background: #e0662b; color: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Racer Cat</h1>
+<p>Score: <b id="score">0</b> &nbsp; Best: <b id="best">0</b></p>
+<div id="game">
+  <canvas id="c" width="360" height="560"></canvas>
+  <div id="msg">
+    <h2 id="title">Racer Cat</h2>
+    <p id="info">Arrow keys or A / D to change lanes.<br>Dodge cones and dogs, grab fish.</p>
+    <button id="go">Race</button>
+  </div>
+</div>
+<script>
+var ctx = document.getElementById("c").getContext("2d");
+var LANES = [80, 180, 280], W = 360, H = 560, PY = 450;
+var running = false, lane = 1, px = 180, items = [], dist = 0, fish = 0;
+var since = 0, gap = 240, scroll = 0, last = 0;
+var best = Number(localStorage.getItem("catBest") || 0);
+document.getElementById("best").textContent = best;
+
+function score() { return Math.floor(dist / 40) + fish * 5; }
+
+function spawn() {                       // add obstacles (and sometimes a fish) above the screen
+  var open = Math.floor(Math.random() * 3);
+  for (var l = 0; l < 3; l++) {
+    if (l !== open && (l === (open + 1) % 3 || score() > 40)) {
+      items.push({ type: Math.random() < 0.5 ? "cone" : "dog", lane: l, y: -60 });
+    }
+  }
+  if (Math.random() < 0.5) items.push({ type: "fish", lane: open, y: -170 });
+}
+
+function start() {
+  lane = 1; px = 180; items = []; dist = 0; fish = 0; since = 0; scroll = 0;
+  running = true;
+  document.getElementById("msg").style.display = "none";
+  last = performance.now();
+  requestAnimationFrame(frame);
+}
+
+function crash() {
+  running = false;
+  if (score() > best) {
+    best = score();
+    localStorage.setItem("catBest", best);
+    document.getElementById("best").textContent = best;
+  }
+  document.getElementById("title").textContent = "Crash!";
+  document.getElementById("info").textContent = "Score " + score() + ", fish " + fish;
+  document.getElementById("go").textContent = "Race again";
+  document.getElementById("msg").style.display = "flex";
+}
+
+function frame(now) {
+  if (!running) return;
+  var dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  var dy = Math.min(250 + dist / 60, 620) * dt;   // speed grows with distance
+  dist += dy; scroll = (scroll + dy) % 60; since += dy;
+  px += (LANES[lane] - px) * Math.min(1, dt * 14); // glide to the chosen lane
+  if (since > gap) { since = 0; gap = 200 + Math.random() * 100; spawn(); }
+  for (var i = items.length - 1; i >= 0; i--) {
+    var it = items[i];
+    it.y += dy;
+    if (it.y > H + 60) { items.splice(i, 1); continue; }
+    if (Math.abs(LANES[it.lane] - px) < 38 && Math.abs(it.y - PY) < 44) {
+      if (it.type === "fish") { fish++; items.splice(i, 1); } else { crash(); return; }
+    }
+  }
+  document.getElementById("score").textContent = score();
+  draw();
+  requestAnimationFrame(frame);
+}
+
+function circle(x, y, r, color) {
+  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.3); ctx.fill();
+}
+
+function tri(x1, y1, x2, y2, x3, y3, color) {
+  ctx.fillStyle = color; ctx.beginPath();
+  ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x3, y3); ctx.fill();
+}
+
+function drawCat(x, y) {
+  ctx.fillStyle = "#e0662b"; ctx.fillRect(x - 20, y - 8, 40, 46);   // kart body
+  ctx.fillStyle = "#111";                                           // wheels
+  ctx.fillRect(x - 24, y - 22, 7, 16); ctx.fillRect(x + 18, y - 22, 7, 16);
+  ctx.fillRect(x - 24, y + 14, 7, 16); ctx.fillRect(x + 18, y + 14, 7, 16);
+  tri(x - 17, y - 14, x - 15, y - 32, x - 4, y - 20, "#f0a35e");    // ears
+  tri(x + 17, y - 14, x + 15, y - 32, x + 4, y - 20, "#f0a35e");
+  circle(x, y - 8, 17, "#f0a35e");                                  // head
+  circle(x - 6, y - 10, 3, "#222"); circle(x + 6, y - 10, 3, "#222");
+  tri(x - 3, y - 4, x + 3, y - 4, x, y, "#e57f8f");                 // nose
+}
+
+function drawItem(it) {
+  var x = LANES[it.lane], y = it.y;
+  if (it.type === "cone") {
+    tri(x, y - 22, x + 18, y + 18, x - 18, y + 18, "#ee7a24");
+  } else if (it.type === "dog") {
+    ctx.fillStyle = "#8a5a3a"; ctx.fillRect(x - 22, y - 32, 44, 64);
+    circle(x, y - 14, 10, "#e9d9c0");
+    circle(x - 4, y - 16, 2, "#222"); circle(x + 4, y - 16, 2, "#222");
+  } else {
+    circle(x, y, 12, "#3a9bd5");
+    tri(x + 10, y, x + 22, y - 8, x + 22, y + 8, "#3a9bd5");
+  }
+}
+
+function draw() {
+  ctx.fillStyle = "#7fb069"; ctx.fillRect(0, 0, W, H);       // grass
+  ctx.fillStyle = "#4a4f58"; ctx.fillRect(30, 0, 300, H);    // road
+  ctx.fillStyle = "#f2d16b";                                 // moving lane dashes
+  for (var y = scroll - 60; y < H; y += 60) { ctx.fillRect(128, y, 4, 30); ctx.fillRect(228, y, 4, 30); }
+  items.forEach(drawItem);
+  drawCat(px, PY);
+}
+
+function move(d) { if (running) lane = Math.max(0, Math.min(2, lane + d)); }
+
+document.getElementById("go").onclick = start;
+document.onkeydown = function (e) {
+  if (e.key === "ArrowLeft" || e.key === "a") move(-1);
+  if (e.key === "ArrowRight" || e.key === "d") move(1);
+};
+document.getElementById("c").onclick = function (e) {         // tap left or right half on phones
+  move(e.offsetX < 180 ? -1 : 1);
+};
+draw();
+</script>
+</body>
+</html>
