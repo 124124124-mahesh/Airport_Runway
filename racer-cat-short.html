@@ -1,148 +1,393 @@
-<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Racer Cat</title>
+<title>Airport Runway</title>
+<meta name="claude:viewport-fit-sides" content="cover">
 <style>
-  body { margin: 0; background: #f3efe8; font-family: Arial, sans-serif; text-align: center; }
-  h1 { margin: 12px 0 4px; }
-  #game { position: relative; width: 360px; margin: 0 auto; }
-  canvas { width: 360px; height: 560px; border-radius: 10px; display: block; }
-  #msg { position: absolute; inset: 0; background: rgba(243,239,232,.85); border-radius: 10px;
-         display: flex; flex-direction: column; align-items: center; justify-content: center; }
-  button { font-size: 18px; padding: 10px 22px; border: 0; border-radius: 8px;
-           background: #e0662b; color: #fff; cursor: pointer; }
+/* Layout: radar canvas on the left, priority queue panel on the right; stacks on phones.
+   Single bright daytime look by choice, so every color is set explicitly. */
+:root {
+  --bg: #cfeefc;
+  --ink: #12263a;
+  --panel: #fff6e6;
+  --panel-edge: #12263a;
+  --muted: #5b6b7c;
+  --btn: #2fbf5a;
+  --btn-ink: #ffffff;
+  --btn-off: #a9b8c4;
+  --red: #e5483f;
+  --orange: #f08a24;
+  --green: #2fbf5a;
+  --blue: #2a8fd6;
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); margin: 0;
+  padding-block: 16px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+h1 { font-family: var(--font-display); font-size: 1.8rem; margin: 0; letter-spacing: -0.02em; }
+.sub { margin: 2px 0 0; color: var(--muted); font-size: 0.9rem; }
+.game { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 12px; align-items: start; }
+.stage { position: relative; border: 3px solid var(--panel-edge); border-radius: 14px; overflow: hidden; background: #7ccbf5; }
+canvas { display: block; width: 100%; max-width: 100%; aspect-ratio: 16 / 9; touch-action: manipulation; cursor: pointer; }
+.msg { margin: 0; min-height: 1.4em; font-weight: 600; font-size: 0.95rem; }
+.msg.good { color: #1b8a3c; } .msg.bad { color: var(--red); } .msg.info { color: var(--muted); }
+.side { min-width: 0; background: var(--panel); border: 3px solid var(--panel-edge); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.side h2 { font-family: var(--font-display); font-size: 0.8rem; letter-spacing: 0.1em; text-transform: uppercase; margin: 0; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stat { background: #fff; border: 2px solid var(--panel-edge); border-radius: 10px; padding: 6px 10px; }
+.stat span { display: block; font-size: 0.65rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.stat b { font-family: var(--font-display); font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.hearts { color: var(--red); font-size: 1.3rem; letter-spacing: 3px; }
+ol#queue { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; min-height: 90px; }
+ol#queue li { border: 2px solid var(--green); border-radius: 10px; background: #fff; padding: 6px 10px; font-size: 0.85rem; font-weight: 600; }
+ol#queue li.emg { border-color: var(--red); } ol#queue li.low { border-color: var(--orange); }
+.hintoff { color: var(--muted); font-size: 0.85rem; margin: 0; }
+label.toggle { display: flex; gap: 8px; align-items: center; font-size: 0.85rem; cursor: pointer; }
+button {
+  font: inherit; font-weight: 700; letter-spacing: 0.04em; cursor: pointer; border: 2px solid var(--panel-edge);
+  border-radius: 10px; background: var(--btn); color: var(--btn-ink); padding: 10px 18px;
+}
+button:disabled { background: var(--btn-off); cursor: not-allowed; }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.overlay {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; text-align: center; padding: 20px; background: rgba(207, 238, 252, 0.9);
+}
+.overlay[hidden] { display: none; }
+.overlay h2 { font-family: var(--font-display); font-size: 1.7rem; margin: 0; }
+.overlay p { margin: 0; max-width: 34ch; }
+.overlay ul { list-style: none; padding: 0; margin: 0; font-weight: 600; }
+.how { color: var(--muted); font-size: 0.85rem; margin: 0; }
+@media (max-width: 760px) { .game { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
-</head>
-<body>
-<h1>Racer Cat</h1>
-<p>Score: <b id="score">0</b> &nbsp; Best: <b id="best">0</b></p>
-<div id="game">
-  <canvas id="c" width="360" height="560"></canvas>
-  <div id="msg">
-    <h2 id="title">Racer Cat</h2>
-    <p id="info">Arrow keys or A / D to change lanes.<br>Dodge cones and dogs, grab fish.</p>
-    <button id="go">Race</button>
+
+<div class="wrap">
+  <div>
+    <h1>Airport Runway</h1>
+    <p class="sub">Priority queue (min-heap): emergencies first, then the lowest fuel.</p>
   </div>
+  <div class="game">
+    <div>
+      <div class="stage">
+        <canvas id="c" width="640" height="360" aria-label="Radar with circling planes and a runway"></canvas>
+        <div class="overlay" id="overlay">
+          <h2 id="ovTitle">Air traffic control</h2>
+          <p id="ovText">Planes circle above the airport. Pick which one lands next. Land 15 planes without losing all 3 lives.</p>
+          <ul id="ovList"></ul>
+          <button id="startBtn" type="button">Start shift</button>
+        </div>
+      </div>
+      <p class="msg info" id="msg" aria-live="polite">Click a plane, then press LAND.</p>
+    </div>
+    <aside class="side">
+      <h2>Priority queue</h2>
+      <ol id="queue"></ol>
+      <p class="hintoff" id="hintOff">Hints are off. Emergency planes go first, then the lowest fuel.</p>
+      <label class="toggle"><input type="checkbox" id="hint"> Show the queue order</label>
+      <div class="stats">
+        <div class="stat"><span>Score</span><b id="score">0</b></div>
+        <div class="stat"><span>Landed</span><b id="landed">0 / 15</b></div>
+      </div>
+      <div class="stat"><span>Lives</span><div class="hearts" id="hearts" aria-label="Lives left">♥♥♥</div></div>
+      <button id="landBtn" type="button" disabled>LAND</button>
+    </aside>
+  </div>
+  <p class="how">Each plane's fuel drains over time. The heap always returns the plane with the highest priority. Landing any other plane first crashes it.</p>
 </div>
+
 <script>
-var ctx = document.getElementById("c").getContext("2d");
-var LANES = [80, 180, 280], W = 360, H = 560, PY = 450;
-var running = false, lane = 1, px = 180, items = [], dist = 0, fish = 0;
-var since = 0, gap = 240, scroll = 0, last = 0;
-var best = Number(localStorage.getItem("catBest") || 0);
-document.getElementById("best").textContent = best;
+(function () {
+  var W = 640, H = 360, CX = 320, CY = 115, RX = 235, RY = 62, GOAL = 15;
+  var canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
+  var $ = function (id) { return document.getElementById(id); };
+  var overlay = $("overlay"), msgEl = $("msg"), landBtn = $("landBtn"), hintBox = $("hint");
 
-function score() { return Math.floor(dist / 40) + fish * 5; }
-
-function spawn() {                       // add obstacles (and sometimes a fish) above the screen
-  var open = Math.floor(Math.random() * 3);
-  for (var l = 0; l < 3; l++) {
-    if (l !== open && (l === (open + 1) % 3 || score() > 40)) {
-      items.push({ type: Math.random() < 0.5 ? "cone" : "dog", lane: l, y: -60 });
+  /* ---------- Min-heap priority queue ---------- */
+  // Smaller compare value = higher priority. Emergency beats everything, then lowest fuel.
+  function before(a, b) {
+    if (a.emg !== b.emg) return a.emg;
+    return a.fuel < b.fuel;
+  }
+  function Heap() { this.a = []; }
+  Heap.prototype.push = function (p) {
+    var a = this.a, i = a.length;
+    a.push(p);
+    while (i > 0) {
+      var par = (i - 1) >> 1;
+      if (!before(a[i], a[par])) break;
+      var t = a[i]; a[i] = a[par]; a[par] = t; i = par;
     }
-  }
-  if (Math.random() < 0.5) items.push({ type: "fish", lane: open, y: -170 });
-}
-
-function start() {
-  lane = 1; px = 180; items = []; dist = 0; fish = 0; since = 0; scroll = 0;
-  running = true;
-  document.getElementById("msg").style.display = "none";
-  last = performance.now();
-  requestAnimationFrame(frame);
-}
-
-function crash() {
-  running = false;
-  if (score() > best) {
-    best = score();
-    localStorage.setItem("catBest", best);
-    document.getElementById("best").textContent = best;
-  }
-  document.getElementById("title").textContent = "Crash!";
-  document.getElementById("info").textContent = "Score " + score() + ", fish " + fish;
-  document.getElementById("go").textContent = "Race again";
-  document.getElementById("msg").style.display = "flex";
-}
-
-function frame(now) {
-  if (!running) return;
-  var dt = Math.min((now - last) / 1000, 0.05);
-  last = now;
-  var dy = Math.min(250 + dist / 60, 620) * dt;   // speed grows with distance
-  dist += dy; scroll = (scroll + dy) % 60; since += dy;
-  px += (LANES[lane] - px) * Math.min(1, dt * 14); // glide to the chosen lane
-  if (since > gap) { since = 0; gap = 200 + Math.random() * 100; spawn(); }
-  for (var i = items.length - 1; i >= 0; i--) {
-    var it = items[i];
-    it.y += dy;
-    if (it.y > H + 60) { items.splice(i, 1); continue; }
-    if (Math.abs(LANES[it.lane] - px) < 38 && Math.abs(it.y - PY) < 44) {
-      if (it.type === "fish") { fish++; items.splice(i, 1); } else { crash(); return; }
+  };
+  Heap.prototype.peek = function () { return this.a[0]; };
+  Heap.prototype.pop = function () {          // extract-min
+    var a = this.a;
+    if (!a.length) return undefined;
+    var top = a[0], last = a.pop();
+    if (a.length) {
+      a[0] = last;
+      var i = 0;
+      for (;;) {
+        var l = 2 * i + 1, r = l + 1, m = i;
+        if (l < a.length && before(a[l], a[m])) m = l;
+        if (r < a.length && before(a[r], a[m])) m = r;
+        if (m === i) break;
+        var t = a[i]; a[i] = a[m]; a[m] = t; i = m;
+      }
     }
+    return top;
+  };
+  Heap.prototype.sorted = function () {        // copy, then extract-min repeatedly
+    var h = new Heap(), out = [];
+    h.a = this.a.slice();
+    while (h.a.length) out.push(h.pop());
+    return out;
+  };
+
+  /* ---------- Game state ---------- */
+  var planes, heap, effects, selected, score, correct, wrong, fuelOut, lives, running, time, spawnT, counter, last;
+
+  function reset() {
+    planes = []; heap = new Heap(); effects = []; selected = null;
+    score = 0; correct = 0; wrong = 0; fuelOut = 0; lives = 3; time = 0; counter = 0; spawnT = 0;
   }
-  document.getElementById("score").textContent = score();
-  draw();
-  requestAnimationFrame(frame);
-}
 
-function circle(x, y, r, color) {
-  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.3); ctx.fill();
-}
+  function level() { return Math.floor(correct / 4); }
 
-function tri(x1, y1, x2, y2, x3, y3, color) {
-  ctx.fillStyle = color; ctx.beginPath();
-  ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x3, y3); ctx.fill();
-}
-
-function drawCat(x, y) {
-  ctx.fillStyle = "#e0662b"; ctx.fillRect(x - 20, y - 8, 40, 46);   // kart body
-  ctx.fillStyle = "#111";                                           // wheels
-  ctx.fillRect(x - 24, y - 22, 7, 16); ctx.fillRect(x + 18, y - 22, 7, 16);
-  ctx.fillRect(x - 24, y + 14, 7, 16); ctx.fillRect(x + 18, y + 14, 7, 16);
-  tri(x - 17, y - 14, x - 15, y - 32, x - 4, y - 20, "#f0a35e");    // ears
-  tri(x + 17, y - 14, x + 15, y - 32, x + 4, y - 20, "#f0a35e");
-  circle(x, y - 8, 17, "#f0a35e");                                  // head
-  circle(x - 6, y - 10, 3, "#222"); circle(x + 6, y - 10, 3, "#222");
-  tri(x - 3, y - 4, x + 3, y - 4, x, y, "#e57f8f");                 // nose
-}
-
-function drawItem(it) {
-  var x = LANES[it.lane], y = it.y;
-  if (it.type === "cone") {
-    tri(x, y - 22, x + 18, y + 18, x - 18, y + 18, "#ee7a24");
-  } else if (it.type === "dog") {
-    ctx.fillStyle = "#8a5a3a"; ctx.fillRect(x - 22, y - 32, 44, 64);
-    circle(x, y - 14, 10, "#e9d9c0");
-    circle(x - 4, y - 16, 2, "#222"); circle(x + 4, y - 16, 2, "#222");
-  } else {
-    circle(x, y, 12, "#3a9bd5");
-    tri(x + 10, y, x + 22, y - 8, x + 22, y + 8, "#3a9bd5");
+  function spawn() {
+    if (planes.filter(function (p) { return p.state === "air"; }).length >= 6) return;
+    var emg = Math.random() < 0.2, best = 0, bestD = -1;
+    for (var k = 0; k < 24; k++) {                       // pick the emptiest spot on the circle
+      var ang = (k / 24) * Math.PI * 2, d = 99;
+      planes.forEach(function (p) {
+        if (p.state !== "air") return;
+        var diff = Math.abs(((p.a - ang) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI);
+        d = Math.min(d, diff);
+      });
+      if (d > bestD) { bestD = d; best = ang; }
+    }
+    counter++;
+    planes.push({
+      id: "P" + counter, a: best, state: "air", emg: emg,
+      fuel: emg ? 40 + Math.random() * 35 : 45 + Math.random() * 55,
+      rate: 1.9 + Math.random() * 1.2 + level() * 0.15,
+      x: 0, y: 0, t: 0, sx: 0, sy: 0
+    });
   }
-}
 
-function draw() {
-  ctx.fillStyle = "#7fb069"; ctx.fillRect(0, 0, W, H);       // grass
-  ctx.fillStyle = "#4a4f58"; ctx.fillRect(30, 0, 300, H);    // road
-  ctx.fillStyle = "#f2d16b";                                 // moving lane dashes
-  for (var y = scroll - 60; y < H; y += 60) { ctx.fillRect(128, y, 4, 30); ctx.fillRect(228, y, 4, 30); }
-  items.forEach(drawItem);
-  drawCat(px, PY);
-}
+  function pos(p) { return { x: CX + RX * Math.cos(p.a), y: CY + RY * Math.sin(p.a) }; }
+  function status(p) { return p.emg ? "emg" : (p.fuel < 35 ? "low" : "ok"); }
+  function color(p) { var s = status(p); return s === "emg" ? "#e5483f" : s === "low" ? "#f08a24" : "#2fbf5a"; }
 
-function move(d) { if (running) lane = Math.max(0, Math.min(2, lane + d)); }
+  function say(text, kind) { msgEl.textContent = text; msgEl.className = "msg " + kind; }
 
-document.getElementById("go").onclick = start;
-document.onkeydown = function (e) {
-  if (e.key === "ArrowLeft" || e.key === "a") move(-1);
-  if (e.key === "ArrowRight" || e.key === "d") move(1);
-};
-document.getElementById("c").onclick = function (e) {         // tap left or right half on phones
-  move(e.offsetX < 180 ? -1 : 1);
-};
-draw();
+  function rebuildHeap() {
+    heap = new Heap();
+    planes.forEach(function (p) { if (p.state === "air") heap.push(p); });
+  }
+
+  function crash(p, reason) {
+    var q = pos(p);
+    effects.push({ x: q.x, y: q.y, t: 0 });
+    planes.splice(planes.indexOf(p), 1);
+    if (selected === p) selected = null;
+    lives--;
+    if (lives <= 0) { render(); finish(false); }
+  }
+
+  function land() {
+    if (!running || !selected || planes.some(function (p) { return p.state === "landing"; })) return;
+    var p = selected, top = heap.peek();
+    if (p === top) {                                      // correct = extract-min
+      heap.pop();
+      correct++; score += 10;
+      var q = pos(p);
+      p.state = "landing"; p.t = 0; p.sx = q.x; p.sy = q.y;
+      selected = null;
+      say("Cleared " + p.id + " to land. Correct!", "good");
+    } else {
+      wrong++;
+      var why = top.emg ? top.id + " was an emergency" : top.id + " had the lowest fuel (" + Math.round(top.fuel) + "%)";
+      say("Wrong choice. " + p.id + " crashed. " + why + ".", "bad");
+      crash(p);
+    }
+    updateUI();
+  }
+
+  function finish(win) {
+    running = false;
+    $("ovTitle").textContent = win ? "Shift complete" : "Game over";
+    $("ovText").textContent = win ? "All clear. You landed " + GOAL + " planes safely." : "Too many crashes. The tower is closed.";
+    $("ovList").innerHTML =
+      "<li>Score: " + score + "</li><li>Correct landings: " + correct + "</li><li>Wrong landings: " + wrong +
+      "</li><li>Out of fuel: " + fuelOut + "</li><li>Time: " + Math.round(time) + "s</li>";
+    $("startBtn").textContent = "Play again";
+    overlay.hidden = false;
+    $("startBtn").focus();
+    updateUI();
+  }
+
+  function start() {
+    reset(); running = true; overlay.hidden = true;
+    $("ovList").innerHTML = "";
+    spawn(); spawn(); spawn();
+    say("Click a plane, then press LAND.", "info");
+    last = performance.now();
+    updateUI();
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------- UI ---------- */
+  function updateUI() {
+    $("score").textContent = score;
+    $("landed").textContent = correct + " / " + GOAL;
+    $("hearts").textContent = new Array(Math.max(lives, 0) + 1).join("♥") || "–";
+    landBtn.disabled = !running || !selected;
+    var show = hintBox.checked;
+    $("hintOff").hidden = show;
+    var q = $("queue"); q.innerHTML = "";
+    if (!show) return;
+    heap.sorted().forEach(function (p, i) {
+      var li = document.createElement("li");
+      li.className = status(p);
+      li.textContent = (i + 1) + "  " + p.id + (p.emg ? "  Emergency" : "  Fuel " + Math.round(p.fuel) + "%");
+      q.appendChild(li);
+    });
+  }
+
+  /* ---------- Loop ---------- */
+  var uiTimer = 0;
+  function loop(now) {
+    if (!running) return;
+    var dt = Math.min((now - last) / 1000, 0.05);
+    last = now; time += dt;
+    spawnT -= dt;
+    if (spawnT <= 0) { spawn(); spawnT = Math.max(2.6, 5 - level() * 0.3); }
+
+    for (var i = planes.length - 1; i >= 0; i--) {
+      var p = planes[i];
+      if (p.state === "air") {
+        p.a += 0.45 * dt;
+        p.fuel -= p.rate * dt;
+        if (p.fuel <= 0) {
+          fuelOut++;
+          say(p.id + " ran out of fuel and crashed.", "bad");
+          crash(p);
+          if (!running) return;
+        }
+      } else if (p.state === "landing") {
+        p.t += dt / 1.3;
+        if (p.t >= 1) { planes.splice(i, 1); if (correct >= GOAL && !planes.some(function (x) { return x.state === "landing"; })) { render(); finish(true); return; } }
+      }
+    }
+    effects.forEach(function (e) { e.t += dt; });
+    effects = effects.filter(function (e) { return e.t < 0.9; });
+
+    rebuildHeap();
+    uiTimer += dt;
+    if (uiTimer > 0.25) { uiTimer = 0; updateUI(); }
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------- Drawing ---------- */
+  function drawPlane(p, x, y, dir, scale) {
+    var c = color(p);
+    ctx.save(); ctx.translate(x, y); ctx.scale(dir * scale, scale);
+    ctx.fillStyle = c; ctx.strokeStyle = "#12263a"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(-14, -2); ctx.lineTo(-26, -14); ctx.lineTo(-18, -14); ctx.lineTo(-6, -4); ctx.closePath(); ctx.fill(); ctx.stroke(); // tail
+    ctx.beginPath(); ctx.moveTo(-6, -4); ctx.lineTo(-14, -16); ctx.lineTo(-4, -16); ctx.lineTo(6, -4); ctx.closePath(); ctx.fill(); ctx.stroke();      // wing
+    ctx.beginPath(); ctx.ellipse(0, 0, 20, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();                                                           // body
+    ctx.fillStyle = "#fff";
+    [-6, 2, 10].forEach(function (wx) { ctx.beginPath(); ctx.arc(wx, -1, 2.3, 0, Math.PI * 2); ctx.fill(); });
+    ctx.restore();
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, W, H);
+    var sky = ctx.createLinearGradient(0, 0, 0, 260); sky.addColorStop(0, "#6cc4f3"); sky.addColorStop(1, "#bfe8fb");
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    [[90, 40, 26], [140, 44, 20], [470, 36, 24], [520, 42, 18], [330, 30, 16]].forEach(function (c) { ctx.beginPath(); ctx.arc(c[0], c[1], c[2], 0, 6.3); ctx.fill(); });
+    ctx.strokeStyle = "rgba(255,255,255,0.55)"; ctx.setLineDash([6, 8]); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(CX, CY, RX, RY, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+
+    // ground, runway, tower
+    ctx.fillStyle = "#4fce70"; ctx.fillRect(0, 262, W, 18);
+    ctx.fillStyle = "#3d4658"; ctx.fillRect(0, 280, W, 80);
+    ctx.fillStyle = "#f5f5f5";
+    for (var x = 10; x < W; x += 46) ctx.fillRect(x, 318, 26, 4);
+    ctx.fillStyle = "#ffd23f";
+    for (var lx = 8; lx < W; lx += 32) { ctx.beginPath(); ctx.arc(lx, 288, 2.5, 0, 6.3); ctx.arc(lx, 352, 2.5, 0, 6.3); ctx.fill(); }
+    ctx.fillStyle = "#dfe6ee"; ctx.fillRect(34, 190, 18, 74); ctx.strokeStyle = "#12263a"; ctx.lineWidth = 2; ctx.strokeRect(34, 190, 18, 74);
+    ctx.fillStyle = "#e5483f"; ctx.beginPath(); ctx.moveTo(28, 190); ctx.lineTo(43, 172); ctx.lineTo(58, 190); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // planes (back to front)
+    planes.slice().sort(function (a, b) { return pos(a).y - pos(b).y; }).forEach(function (p) {
+      var x, y, dir = 1, sc = 1;
+      if (p.state === "landing") {
+        var e = p.t * p.t * (3 - 2 * p.t);
+        x = p.sx + (470 - p.sx) * e; y = p.sy + (302 - p.sy) * e; sc = 1 - 0.15 * e; dir = 1;
+      } else {
+        var q = pos(p); x = q.x; y = q.y; dir = -Math.sin(p.a) * -1 >= 0 ? 1 : -1; dir = (-Math.sin(p.a)) >= 0 ? 1 : -1;
+        sc = 0.85 + 0.25 * ((Math.sin(p.a) + 1) / 2);
+      }
+      p.x = x; p.y = y;
+      if (p === selected) {
+        ctx.strokeStyle = "#12263a"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y - 2, 30, 0, 6.3); ctx.stroke();
+        ctx.strokeStyle = "#ffd23f"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y - 2, 30, 0, 6.3); ctx.stroke();
+      }
+      drawPlane(p, x, y, dir, sc);
+      if (p.state === "air") {
+        ctx.fillStyle = "#fff"; ctx.fillRect(x - 18, y + 14, 36, 6);
+        ctx.fillStyle = color(p); ctx.fillRect(x - 18, y + 14, 36 * Math.max(p.fuel, 0) / 100, 6);
+        ctx.strokeStyle = "#12263a"; ctx.lineWidth = 1.2; ctx.strokeRect(x - 18, y + 14, 36, 6);
+        ctx.fillStyle = "#12263a"; ctx.font = "bold 10px Arial, sans-serif"; ctx.textAlign = "center";
+        ctx.fillText(p.id + (p.emg ? " EMERGENCY!" : ""), x, y + 31);
+      }
+    });
+
+    effects.forEach(function (e) {
+      var r = 10 + e.t * 50;
+      ctx.globalAlpha = 1 - e.t / 0.9;
+      ctx.fillStyle = "#ff7a2f"; ctx.beginPath(); ctx.arc(e.x, e.y, r, 0, 6.3); ctx.fill();
+      ctx.fillStyle = "#ffd23f"; ctx.beginPath(); ctx.arc(e.x, e.y, r * 0.55, 0, 6.3); ctx.fill();
+      ctx.fillStyle = "#12263a"; ctx.font = "bold 14px Arial, sans-serif"; ctx.textAlign = "center"; ctx.fillText("CRASH", e.x, e.y + 5);
+      ctx.globalAlpha = 1;
+    });
+  }
+
+  /* ---------- Input ---------- */
+  canvas.addEventListener("pointerdown", function (e) {
+    if (!running) return;
+    var r = canvas.getBoundingClientRect(), mx = (e.clientX - r.left) * W / r.width, my = (e.clientY - r.top) * H / r.height;
+    var hit = null, bd = 40;
+    planes.forEach(function (p) {
+      if (p.state !== "air") return;
+      var d = Math.hypot(p.x - mx, p.y - my);
+      if (d < bd) { bd = d; hit = p; }
+    });
+    selected = hit;
+    if (hit) say("Selected " + hit.id + ". Press LAND to clear it.", "info");
+    updateUI(); render();
+  });
+  landBtn.addEventListener("click", land);
+  document.addEventListener("keydown", function (e) {
+    if ((e.key === "Enter" || e.key === " ") && running && document.activeElement === document.body) { e.preventDefault(); land(); }
+  });
+  hintBox.addEventListener("change", updateUI);
+  $("startBtn").addEventListener("click", start);
+
+  reset(); spawn(); spawn(); spawn(); rebuildHeap(); updateUI();
+  // idle preview of the radar behind the start screen
+  (function idle(now) {
+    if (running) return;
+    planes.forEach(function (p) { p.a += 0.004; });
+    render(); requestAnimationFrame(idle);
+  })();
+})();
 </script>
-</body>
-</html>
